@@ -1,0 +1,248 @@
+<muclient>
+  <plugin
+    name="OCGems"
+    author="Kanaye"
+    id="68a2b7e4c5d64a13b2f1d987"
+    language="Lua"
+    purpose="Automatically gives Oradrin Chosen gemstones to the group leader."
+    date_written="2025-03-29"
+    requires="5.07"
+    version="1.0"
+  >
+    <description trim="y">
+    <![CDATA[
+    +--------------------------[AutoGiveGems Plugin]--------------------------+
+    |                                                                         |
+    |  This plugin automatically gives gemstones (Diamond, Ruby, Sapphire)    |
+    |  to your group leader when you receive them. No manual actions needed!  |
+    |                                                                         |
+    +-------------------------------------------------------------------------+
+    ]]>
+    </description>
+  </plugin>
+
+  <script>
+    <![CDATA[
+
+      ----------------------- Plugin Update Code -----------------------
+      -- Code taken from Durel's dinv plugin, originally via Crowley
+     require("wait")
+     require("async")
+     json = require("json")
+     
+      plugin_url = "https://raw.githubusercontent.com/st3rv1s/OCGems/refs/heads/main/OCGems.xml"
+      SetVariable("DownloadURL", plugin_url)
+      plugin_protocol = "HTTPS"
+      plugin_prefix = "[OCGems]"
+      
+      function update_check_alias()
+          update_plugin("check")
+          ColourNote("white", "", plugin_prefix .. " Checking for updated version...")
+      end
+      
+      function update_install_alias()
+          update_plugin("install")
+          ColourNote("white", "", plugin_prefix .. " Checking for and installing updated version...")
+      end
+      
+      function reload_plugin()
+          local scriptPrefix = GetAlphaOption("script_prefix")
+          local retval
+      
+          -- If the user has not already specified the script prefix for this version of mush, pick a
+          -- reasonable default value
+          if (scriptPrefix == "") then
+              scriptPrefix = "\\\\\\"
+              SetAlphaOption("script_prefix", scriptPrefix)
+          end
+      
+          -- Tell mush to reload the plugin in one second.  We can't do it directly here because a
+          -- plugin can't unload itself.  Even if it could, how could it tell mush to load it again
+          -- if it weren't installed? 
+          retval = Execute(scriptPrefix.."DoAfterSpecial(0.1, \"ReloadPlugin('"..GetPluginID().."')\", sendto.script)")
+      end
+      
+      function update_plugin(mode)
+          update_mode = mode
+      
+          wait.make(get_plugin_file)
+      end
+      
+      function get_plugin_file()
+          local urlThread = async.request(plugin_url, plugin_protocol)
+      
+          if not urlThread then
+              note_error("Couldn't create async url request.")
+              return
+          end
+      
+          local timeout = 10
+          local totTime = 0
+          while (urlThread:alive() and totTime < timeout) do
+              wait.time(0.1)
+              totTime = totTime + 0.1
+          end
+      
+          local remoteRet, pluginData, status, headers, fullStatus = urlThread:join()
+      
+          if not status then
+              ColourNote("red", "", plugin_prefix .. " Couldn't download plugin file. No status code.")
+              
+              return
+          end
+      
+          if (status ~= 200) then
+              ColourNote("red", "", plugin_prefix .. " Plugin file request status code: " .. status .. ": " .. fullStatus)
+              return
+          end
+          
+          local currentVersion = GetPluginInfo(GetPluginID(), 19) or 0
+          local currentVerStr  = string.format("%1.3f", currentVersion)
+          local remoteVerStr   = string.match(pluginData, '%s%s+version="([0-9%.]+)"')
+          local remoteVersion  = tonumber(remoteVerStr or "") or 0
+      
+          if remoteVersion == currentVersion then
+              ColourNote("white", "", plugin_prefix .. " You are running the most recent version (v" .. currentVerStr .. ")")
+          elseif (remoteVersion < currentVersion) then
+              ColourNote("white", "", plugin_prefix .. " You have a newer version than is publicly available. (v" .. currentVerStr .. ")")
+          elseif (update_mode == "check") then
+              ColourNote("white", "", plugin_prefix .. " You are running v" .. currentVerStr .. ", but there's a newer version v" .. remoteVerStr)
+          elseif (update_mode == "install") then
+              ColourNote("white", "", plugin_prefix .. " Updating plugin from version " .. currentVerStr .. " to version " .. remoteVerStr) 
+      
+              local pluginFile = GetPluginInfo(GetPluginID(), 6)
+              local file = io.open(pluginFile, "wb")
+              file:write(pluginData)
+              file:close()
+              reload_plugin()
+          else
+              ColourNote("red", "", plugin_prefix .. " Invalid update mode: " .. update_mode)
+          end
+      end
+      ----------------------- End Plugin Update Code -----------------------
+
+      -- Ensure the gmcphelper module is loaded
+      require "gmcphelper"
+
+      -- Variable to store the leader's name
+      local group_leader = ""
+
+      -- Function to get the group leader from GMCP
+      function getGroupLeader()
+        -- Retrieve the group leader from GMCP
+        group_leader = gmcp("group.leader")
+        return group_leader
+      end
+
+      -- Function to give the Diamond to the leader after 2 seconds
+      function GiveDiamond()
+          local leader = getGroupLeader()
+          if leader and leader ~= "" then
+              DoAfterSpecial(1, "GiveDiamondAction()", sendto.script)
+          end
+      end
+
+      -- Function to actually execute the give action for Diamond
+      function GiveDiamondAction()
+          local leader = getGroupLeader()
+          if leader and leader ~= "" then
+              SendNoEcho("give diamond " .. leader)
+          end
+      end
+
+      -- Function to give the Ruby to the leader after 2 seconds
+      function GiveRuby()
+          local leader = getGroupLeader()
+          if leader and leader ~= "" then
+              DoAfterSpecial(1, "GiveRubyAction()", sendto.script)
+          end
+      end
+
+      -- Function to actually execute the give action for Ruby
+      function GiveRubyAction()
+          local leader = getGroupLeader()
+          if leader and leader ~= "" then
+              SendNoEcho("give ruby " .. leader)
+          end
+      end
+
+      -- Function to give the Sapphire to the leader after 2 seconds
+      function GiveSapphire()
+          local leader = getGroupLeader()
+          if leader and leader ~= "" then
+              DoAfterSpecial(1, "GiveSapphireAction()", sendto.script)
+          end
+      end
+
+      -- Function to actually execute the give action for Sapphire
+      function GiveSapphireAction()
+          local leader = getGroupLeader()
+          if leader and leader ~= "" then
+              SendNoEcho("give sapphire " .. leader)
+          end
+      end
+    ]]>
+  </script>
+
+  <triggers>
+    <!-- Trigger for receiving a Diamond -->
+    <trigger
+      name="ReceiveDiamond"
+      match="^You receive Diamond of the Chosen from Asvarien, Lord of the Chosen\.$"
+      enabled="y"
+      group="AutoGive"
+      regexp="y"
+      send_to="12"
+      sequence="100"
+      script="GiveDiamond"
+    />
+
+    <!-- Trigger for receiving a Ruby -->
+    <trigger
+      name="ReceiveRuby"
+      match="^You receive Ruby of the Court from Archmage Zavin\.$"
+      enabled="y"
+      group="AutoGive"
+      regexp="y"
+      send_to="12"
+      sequence="100"
+      script="GiveRuby"
+    />
+
+    <!-- Trigger for receiving a Sapphire -->
+    <trigger
+      name="ReceiveSapphire"
+      match="^You receive Sapphire of the Deep from A Guardian of the Deep\.$"
+      enabled="y"
+      group="AutoGive"
+      regexp="y"
+      ignore_case="y"
+      send_to="12"
+      sequence="100"
+      script="GiveSapphire"
+    />
+  </triggers>
+  
+  <aliases>
+       
+      <!-- Alias for checking update -->
+      <alias
+        match="^ocgems\supdate\scheck$"
+        enabled="y"
+        regexp="y"
+        sequence="99"
+        script="update_check_alias"
+      />
+      
+      <!-- Alias for installing update -->
+      <alias
+        match="^ocgems\supdate\sinstall$"
+        enabled="y"
+        regexp="y"
+        sequence="99"
+        script="update_install_alias"
+      />
+  
+  </aliases>
+
+</muclient>
