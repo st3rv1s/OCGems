@@ -7,14 +7,15 @@
     purpose="Automatically gives Oradrin Chosen gemstones to the group leader."
     date_written="2025-03-29"
     requires="5.07"
-    version="1.0"
+    version="1.4"
   >
     <description trim="y">
     <![CDATA[
     +--------------------------[AutoGiveGems Plugin]--------------------------+
     |                                                                         |
-    |  This plugin automatically gives gemstones (Diamond, Ruby, Sapphire)    |
-    |  to your group leader when you receive them. No manual actions needed!  |
+    |  This plugin automatically gives gemstones (Diamond, Ruby, Sapphire,    |
+    |  Emerald) to your group leader when you receive them. The Emerald is    |
+    |  held until you and the leader are both in room 25443.                  |
     |                                                                         |
     +-------------------------------------------------------------------------+
     ]]>
@@ -72,7 +73,7 @@
           local urlThread = async.request(plugin_url, plugin_protocol)
       
           if not urlThread then
-              note_error("Couldn't create async url request.")
+              ColourNote("red", "", plugin_prefix .. " Couldn't create async url request.")
               return
           end
       
@@ -81,6 +82,12 @@
           while (urlThread:alive() and totTime < timeout) do
               wait.time(0.1)
               totTime = totTime + 0.1
+          end
+      
+          -- join() blocks MUSHclient until the thread ends, so don't call it on a stuck download
+          if urlThread:alive() then
+              ColourNote("red", "", plugin_prefix .. " Update request timed out after " .. timeout .. " seconds.")
+              return
           end
       
           local remoteRet, pluginData, status, headers, fullStatus = urlThread:join()
@@ -92,7 +99,7 @@
           end
       
           if (status ~= 200) then
-              ColourNote("red", "", plugin_prefix .. " Plugin file request status code: " .. status .. ": " .. fullStatus)
+              ColourNote("red", "", plugin_prefix .. " Plugin file request status code: " .. tostring(status) .. ": " .. tostring(fullStatus))
               return
           end
           
@@ -111,7 +118,11 @@
               ColourNote("white", "", plugin_prefix .. " Updating plugin from version " .. currentVerStr .. " to version " .. remoteVerStr) 
       
               local pluginFile = GetPluginInfo(GetPluginID(), 6)
-              local file = io.open(pluginFile, "wb")
+              local file, err = io.open(pluginFile, "wb")
+              if not file then
+                  ColourNote("red", "", plugin_prefix .. " Couldn't write plugin file: " .. tostring(err))
+                  return
+              end
               file:write(pluginData)
               file:close()
               reload_plugin()
@@ -121,66 +132,146 @@
       end
       ----------------------- End Plugin Update Code -----------------------
 
-      -- Ensure the gmcphelper module is loaded
-      require "gmcphelper"
+	  -- Ensure the gmcphelper module is loaded
+	  require "gmcphelper"
+	  
+	  -- Variable to store the leader's name
+	  local group_leader = ""
+	  
+	  -- Function to get the group leader from GMCP
+	  function getGroupLeader()
+	  group_leader = gmcp("group.leader")
+	  return group_leader
+	  end
+	  
+	  -- Helper: Check if the leader is not me
+	  function leaderIsValid()
+		  local leader = getGroupLeader()
+		  local me = gmcp("char.base.name")
+		  return leader and leader ~= "" and leader ~= me
+	  end
+	  
+	  -- Give Diamond
+	  function GiveDiamond()
+		  if leaderIsValid() then
+			  DoAfterSpecial(1, "GiveDiamondAction()", sendto.script)
+		  end
+	  end
+	  
+	  function GiveDiamondAction()
+		  if leaderIsValid() then
+			  SendNoEcho("give diamond " .. group_leader)
+		  end
+	  end
+	  
+	  -- Give Ruby
+	  function GiveRuby()
+		  if leaderIsValid() then
+			  DoAfterSpecial(1, "GiveRubyAction()", sendto.script)
+		  end
+	  end
+	  
+	  function GiveRubyAction()
+		  if leaderIsValid() then
+			  SendNoEcho("give ruby " .. group_leader)
+		  end
+	  end
+	  
+	  -- Give Sapphire
+	  function GiveSapphire()
+		  if leaderIsValid() then
+			  DoAfterSpecial(1, "GiveSapphireAction()", sendto.script)
+		  end
+	  end
+	  
+	  function GiveSapphireAction()
+		  if leaderIsValid() then
+			  SendNoEcho("give sapphire " .. group_leader)
+		  end
+	  end
+	  
+	  -- Give Emerald (uncursed first), but only in the hand-over room with the leader present
+	  local GMCP_HANDLER_ID = "3e7dedbe37e44942dd46d264"
+	  local EMERALD_ROOM = "25443"
+	  local EMERALD_MAX_TRIES = 3      -- per visit to the room
+	  local EMERALD_RETRY_DELAY = 5    -- seconds between tries
 
-      -- Variable to store the leader's name
-      local group_leader = ""
+	  local emerald_pending = false    -- holding an emerald that still has to be given
+	  local emerald_busy = false       -- a give is scheduled or waiting for its result
+	  local emerald_tries = 0
 
-      -- Function to get the group leader from GMCP
-      function getGroupLeader()
-        -- Retrieve the group leader from GMCP
-        group_leader = gmcp("group.leader")
-        return group_leader
-      end
+	  function inEmeraldRoom()
+	  	return tostring(gmcp("room.info.num")) == EMERALD_ROOM
+	  end
 
-      -- Function to give the Diamond to the leader after 2 seconds
-      function GiveDiamond()
-          local leader = getGroupLeader()
-          if leader and leader ~= "" then
-              DoAfterSpecial(1, "GiveDiamondAction()", sendto.script)
-          end
-      end
+	  -- GMCP marks each group member with here = 1 when they are in your room
+	  function leaderIsHere()
+	  	if not leaderIsValid() then return false end
+	  	local members = gmcp("group.members")
+	  	if type(members) ~= "table" then return false end
+	  	for _, member in pairs(members) do
+	  		if member.name == group_leader then
+	  			return member.info ~= nil and tostring(member.info.here) == "1"
+	  		end
+	  	end
+	  	return false
+	  end
 
-      -- Function to actually execute the give action for Diamond
-      function GiveDiamondAction()
-          local leader = getGroupLeader()
-          if leader and leader ~= "" then
-              SendNoEcho("give diamond " .. leader)
-          end
-      end
+	  -- Trigger: emerald received
+	  function GiveEmerald()
+	  	emerald_pending = true
+	  	emerald_tries = 0
+	  	if not inEmeraldRoom() then
+	  		ColourNote("white", "", plugin_prefix .. " Holding the Emerald until room " .. EMERALD_ROOM .. ".")
+	  	end
+	  	CheckEmerald()
+	  end
 
-      -- Function to give the Ruby to the leader after 2 seconds
-      function GiveRuby()
-          local leader = getGroupLeader()
-          if leader and leader ~= "" then
-              DoAfterSpecial(1, "GiveRubyAction()", sendto.script)
-          end
-      end
+	  function CheckEmerald()
+	  	if emerald_pending and not emerald_busy and emerald_tries < EMERALD_MAX_TRIES
+	  	   and inEmeraldRoom() and leaderIsHere() then
+	  		emerald_busy = true
+	  		DoAfterSpecial(1, "GiveEmeraldAction()", sendto.script)
+	  	end
+	  end
 
-      -- Function to actually execute the give action for Ruby
-      function GiveRubyAction()
-          local leader = getGroupLeader()
-          if leader and leader ~= "" then
-              SendNoEcho("give ruby " .. leader)
-          end
-      end
+	  function GiveEmeraldAction()
+	  	-- Check again: you or the leader may have moved during the delay
+	  	if not (emerald_pending and inEmeraldRoom() and leaderIsHere()) then
+	  		emerald_busy = false
+	  		return
+	  	end
+	  	emerald_tries = emerald_tries + 1
+	  	SendNoEcho("uncurse")
+	  	SendNoEcho("give emerald " .. group_leader)
+	  	DoAfterSpecial(EMERALD_RETRY_DELAY, "RetryEmerald()", sendto.script)
+	  end
 
-      -- Function to give the Sapphire to the leader after 2 seconds
-      function GiveSapphire()
-          local leader = getGroupLeader()
-          if leader and leader ~= "" then
-              DoAfterSpecial(1, "GiveSapphireAction()", sendto.script)
-          end
-      end
+	  function RetryEmerald()
+	  	emerald_busy = false
+	  	CheckEmerald()
+	  end
 
-      -- Function to actually execute the give action for Sapphire
-      function GiveSapphireAction()
-          local leader = getGroupLeader()
-          if leader and leader ~= "" then
-              SendNoEcho("give sapphire " .. leader)
-          end
-      end
+	  -- Trigger: emerald handed over
+	  function EmeraldGiven()
+	  	emerald_pending = false
+	  end
+
+	  -- Called when the GMCP handler has new data
+	  function OnPluginBroadcast(msg, id, name, text)
+	  	if id ~= GMCP_HANDLER_ID or not emerald_pending then return end
+	  	if text == "room.info" then
+	  		if not inEmeraldRoom() then emerald_tries = 0 end
+	  		CheckEmerald()
+	  	elseif text == "group" then
+	  		CheckEmerald()
+	  	end
+	  end
+
+	  -- A disconnect can drop a scheduled give, so don't keep waiting for it
+	  function OnPluginConnect()
+	  	emerald_busy = false
+	  end
     ]]>
   </script>
 
@@ -188,7 +279,7 @@
     <!-- Trigger for receiving a Diamond -->
     <trigger
       name="ReceiveDiamond"
-      match="^You receive Diamond of the Chosen from Asvarien, Lord of the Chosen\.$"
+      match="^You receive Diamond of the Chosen from (.+?)\.$"
       enabled="y"
       group="AutoGive"
       regexp="y"
@@ -200,7 +291,7 @@
     <!-- Trigger for receiving a Ruby -->
     <trigger
       name="ReceiveRuby"
-      match="^You receive Ruby of the Court from Archmage Zavin\.$"
+      match="^You receive Ruby of the Court from (.+?)\.$"
       enabled="y"
       group="AutoGive"
       regexp="y"
@@ -212,7 +303,7 @@
     <!-- Trigger for receiving a Sapphire -->
     <trigger
       name="ReceiveSapphire"
-      match="^You receive Sapphire of the Deep from A Guardian of the Deep\.$"
+      match="^You receive Sapphire of the Deep from (.+?)\.$"
       enabled="y"
       group="AutoGive"
       regexp="y"
@@ -220,6 +311,30 @@
       send_to="12"
       sequence="100"
       script="GiveSapphire"
+    />
+	
+    <!-- Trigger for receiving an Emerald -->
+    <trigger
+      name="ReceiveEmerald"
+      match="^You receive Emerald of Passage from (.+?)\.$"
+      enabled="y"
+      group="AutoGive"
+      regexp="y"
+      send_to="12"
+      sequence="100"
+      script="GiveEmerald"
+    />
+
+    <!-- Trigger for having given the Emerald away -->
+    <trigger
+      name="EmeraldGiven"
+      match="^You give Emerald of Passage to (.+?)\.$"
+      enabled="y"
+      group="AutoGive"
+      regexp="y"
+      send_to="12"
+      sequence="100"
+      script="EmeraldGiven"
     />
   </triggers>
   
