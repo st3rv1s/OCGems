@@ -7,7 +7,7 @@
     purpose="Automatically gives Oradrin Chosen gemstones to the group leader."
     date_written="2025-03-29"
     requires="5.07"
-    version="1.5"
+    version="1.6"
     save_state="y"
   >
     <description trim="y">
@@ -299,6 +299,7 @@
 	  	ColourNote("silver", "", "  Group leader     : " .. leader)
 	  	ColourNote("silver", "", "  Holding Emerald  : " .. (emerald_pending and "yes" or "no"))
 	  	ColourNote("silver", "", "  In room " .. EMERALD_ROOM .. "    : " .. (inEmeraldRoom() and "yes" or "no"))
+	  	Note("")
 	  end
 
 	  function showHelp()
@@ -309,11 +310,13 @@
 	  	ColourNote("silver", "", "  ocgems update check    : check for a newer version")
 	  	ColourNote("silver", "", "  ocgems update install  : install the newer version")
 	  	ColourNote("silver", "", "  ocgems help            : show this list")
+	  	Note("")
 	  end
 
 	  -- Alias: every ocgems command except the update ones
 	  function ocgems_alias(name, line, wildcards)
 	  	local command = string.lower(wildcards[1] or "")
+	  	if command == "" then return end  -- plain "ocgems" does nothing
 	  	if command == "on" then
 	  		setGiving(true)
 	  	elseif command == "off" then
@@ -324,7 +327,7 @@
 	  		ColourNote("white", "", plugin_prefix .. " Emerald marked as held.")
 	  		GiveEmerald()
 	  	else
-	  		if command ~= "" and command ~= "help" then
+	  		if command ~= "help" then
 	  			ColourNote("red", "", plugin_prefix .. " Unknown command: " .. command)
 	  		end
 	  		showHelp()
