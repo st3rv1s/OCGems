@@ -7,7 +7,8 @@
     purpose="Automatically gives Oradrin Chosen gemstones to the group leader."
     date_written="2025-03-29"
     requires="5.07"
-    version="1.4"
+    version="1.5"
+    save_state="y"
   >
     <description trim="y">
     <![CDATA[
@@ -16,6 +17,8 @@
     |  This plugin automatically gives gemstones (Diamond, Ruby, Sapphire,    |
     |  Emerald) to your group leader when you receive them. The Emerald is    |
     |  held until you and the leader are both in room 25443.                  |
+    |                                                                         |
+    |  Type "ocgems help" for the list of commands.                           |
     |                                                                         |
     +-------------------------------------------------------------------------+
     ]]>
@@ -37,13 +40,13 @@
       plugin_prefix = "[OCGems]"
       
       function update_check_alias()
-          update_plugin("check")
           ColourNote("white", "", plugin_prefix .. " Checking for updated version...")
+          update_plugin("check")
       end
       
       function update_install_alias()
-          update_plugin("install")
           ColourNote("white", "", plugin_prefix .. " Checking for and installing updated version...")
+          update_plugin("install")
       end
       
       function reload_plugin()
@@ -138,14 +141,18 @@
 	  -- Variable to store the leader's name
 	  local group_leader = ""
 	  
+	  -- Automatic giving on/off, remembered between sessions
+	  local giving_enabled = GetVariable("giving_enabled") ~= "n"
+	  
 	  -- Function to get the group leader from GMCP
 	  function getGroupLeader()
 	  group_leader = gmcp("group.leader")
 	  return group_leader
 	  end
 	  
-	  -- Helper: Check if the leader is not me
+	  -- Helper: Check if giving is on and the leader is not me
 	  function leaderIsValid()
+		  if not giving_enabled then return false end
 		  local leader = getGroupLeader()
 		  local me = gmcp("char.base.name")
 		  return leader and leader ~= "" and leader ~= me
@@ -272,6 +279,61 @@
 	  function OnPluginConnect()
 	  	emerald_busy = false
 	  end
+
+	  function setGiving(on)
+	  	giving_enabled = on
+	  	SetVariable("giving_enabled", on and "y" or "n")
+	  	ColourNote("white", "", plugin_prefix .. " Automatic giving is " .. (on and "ON." or "OFF."))
+	  	if on then CheckEmerald() end
+	  end
+
+	  function showStatus()
+	  	local leader = getGroupLeader()
+	  	if type(leader) ~= "string" or leader == "" then
+	  		leader = "none (not in a group)"
+	  	elseif leader == gmcp("char.base.name") then
+	  		leader = leader .. " (you, so nothing is given)"
+	  	end
+	  	ColourNote("white", "", plugin_prefix .. " Status (v" .. tostring(GetPluginInfo(GetPluginID(), 19)) .. ")")
+	  	ColourNote("silver", "", "  Automatic giving : " .. (giving_enabled and "on" or "off"))
+	  	ColourNote("silver", "", "  Group leader     : " .. leader)
+	  	ColourNote("silver", "", "  Holding Emerald  : " .. (emerald_pending and "yes" or "no"))
+	  	ColourNote("silver", "", "  In room " .. EMERALD_ROOM .. "    : " .. (inEmeraldRoom() and "yes" or "no"))
+	  end
+
+	  function showHelp()
+	  	ColourNote("white", "", plugin_prefix .. " Commands:")
+	  	ColourNote("silver", "", "  ocgems on | off        : turn automatic giving on or off")
+	  	ColourNote("silver", "", "  ocgems status          : show leader, Emerald and room")
+	  	ColourNote("silver", "", "  ocgems emerald         : mark an Emerald you already carry as held")
+	  	ColourNote("silver", "", "  ocgems update check    : check for a newer version")
+	  	ColourNote("silver", "", "  ocgems update install  : install the newer version")
+	  	ColourNote("silver", "", "  ocgems help            : show this list")
+	  end
+
+	  -- Alias: every ocgems command except the update ones
+	  function ocgems_alias(name, line, wildcards)
+	  	local command = string.lower(wildcards[1] or "")
+	  	if command == "on" then
+	  		setGiving(true)
+	  	elseif command == "off" then
+	  		setGiving(false)
+	  	elseif command == "status" then
+	  		showStatus()
+	  	elseif command == "emerald" then
+	  		ColourNote("white", "", plugin_prefix .. " Emerald marked as held.")
+	  		GiveEmerald()
+	  	else
+	  		if command ~= "" and command ~= "help" then
+	  			ColourNote("red", "", plugin_prefix .. " Unknown command: " .. command)
+	  		end
+	  		showHelp()
+	  	end
+	  end
+
+	  function OnPluginInstall()
+	  	ColourNote("white", "", plugin_prefix .. " v" .. tostring(GetPluginInfo(GetPluginID(), 19)) .. " loaded. Type 'ocgems help' for commands.")
+	  end
     ]]>
   </script>
 
@@ -342,8 +404,9 @@
        
       <!-- Alias for checking update -->
       <alias
-        match="^ocgems\supdate\scheck$"
+        match="^ocgems\s+update\s+check\s*$"
         enabled="y"
+        ignore_case="y"
         regexp="y"
         sequence="99"
         script="update_check_alias"
@@ -351,11 +414,22 @@
       
       <!-- Alias for installing update -->
       <alias
-        match="^ocgems\supdate\sinstall$"
+        match="^ocgems\s+update\s+install\s*$"
         enabled="y"
+        ignore_case="y"
         regexp="y"
         sequence="99"
         script="update_install_alias"
+      />
+      
+      <!-- Alias for all other commands -->
+      <alias
+        match="^ocgems(?:\s+(.*?))?\s*$"
+        enabled="y"
+        ignore_case="y"
+        regexp="y"
+        sequence="100"
+        script="ocgems_alias"
       />
   
   </aliases>
